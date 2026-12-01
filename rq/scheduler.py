@@ -13,10 +13,10 @@ from multiprocessing import Process, get_context
 from multiprocessing.process import BaseProcess
 from uuid import uuid4
 
-from redis import ConnectionPool, Redis
+from redis import Redis
 from redis.client import Pipeline
 
-from .connections import parse_connection
+from .connections import parse_connection, rebuild_connection
 from .defaults import (
     DEFAULT_LOGGING_DATE_FORMAT,
     DEFAULT_LOGGING_FORMAT,
@@ -96,9 +96,7 @@ class RQScheduler:
     def connection(self):
         if self._connection:
             return self._connection
-        self._connection = self._connection_class(
-            connection_pool=ConnectionPool(connection_class=self._pool_class, **self._pool_kwargs)
-        )
+        self._connection = rebuild_connection(self._connection_class, self._pool_class, self._pool_kwargs)
         return self._connection
 
     @property
@@ -184,7 +182,7 @@ class RQScheduler:
 
     def save(self, pipeline: Pipeline | None = None) -> None:
         """Save this scheduler's metadata hash with a TTL."""
-        connection = pipeline if pipeline is not None else self.connection.pipeline()
+        connection = pipeline if pipeline is not None else self.connection.pipeline(transaction=True)
         connection.hset(self.key, mapping=self.to_dict())
         connection.expire(self.key, self.interval + 60)
 
@@ -240,7 +238,7 @@ class RQScheduler:
 
             queue = Queue(registry.name, connection=self.connection, serializer=self.serializer)
 
-            with self.connection.pipeline() as pipeline:
+            with self.connection.pipeline(transaction=True) as pipeline:
                 jobs = Job.fetch_many(job_ids, connection=self.connection, serializer=self.serializer)
                 for job in jobs:
                     if job is not None:
@@ -265,7 +263,7 @@ class RQScheduler:
         """Refresh the TTL on the scheduler's metadata hash and its locks."""
         self.log.debug('Scheduler sending heartbeat to %s', ', '.join(self.acquired_locks))
         self.last_heartbeat = now()
-        with self.connection.pipeline() as pipeline:
+        with self.connection.pipeline(transaction=True) as pipeline:
             pipeline.hset(self.key, 'last_heartbeat', utcformat(self.last_heartbeat))
             pipeline.expire(self.key, self.interval + 60)
             for name in self._acquired_locks:

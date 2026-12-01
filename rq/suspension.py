@@ -22,7 +22,7 @@ def is_suspended(connection: Redis, worker: BaseWorker | None = None):
         connection (Redis): The Redis Connection
         worker (Optional[Worker], optional): The Worker. Defaults to None.
     """
-    with connection.pipeline() as pipeline:
+    with connection.pipeline(transaction=True) as pipeline:
         if worker is not None:
             worker.heartbeat(pipeline=pipeline)
         pipeline.exists(WORKERS_SUSPENDED)

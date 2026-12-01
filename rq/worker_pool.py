@@ -13,11 +13,11 @@ from multiprocessing.process import BaseProcess
 from typing import TYPE_CHECKING, NamedTuple
 from uuid import uuid4
 
-from redis import ConnectionPool, Redis
+from redis import Redis
 
 from rq.serializers import DefaultSerializer
 
-from .connections import parse_connection
+from .connections import parse_connection, rebuild_connection
 from .defaults import DEFAULT_LOGGING_DATE_FORMAT, DEFAULT_LOGGING_FORMAT
 from .job import Job
 from .logutils import setup_loghandlers
@@ -266,9 +266,7 @@ def run_worker(
     logging_level: str = 'INFO',
     _sleep: int = 0,
 ):
-    connection = connection_class(
-        connection_pool=ConnectionPool(connection_class=connection_pool_class, **connection_pool_kwargs)
-    )
+    connection = rebuild_connection(connection_class, connection_pool_class, connection_pool_kwargs)
     queues = [queue_class(name, connection=connection) for name in queue_names]
     worker = worker_class(
         queues,

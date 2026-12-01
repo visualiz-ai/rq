@@ -713,7 +713,7 @@ class Job:
             jobs (list[Optional[Job]]): A list of Jobs instances, elements are None if a job_id does not exist.
         """
         parsed_ids = [parse_job_id(job_id) for job_id in job_ids]
-        with connection.pipeline() as pipeline:
+        with connection.pipeline(transaction=True) as pipeline:
             for job_id in parsed_ids:
                 pipeline.hgetall(cls.key_for(job_id))
             results = pipeline.execute()
@@ -1202,7 +1202,7 @@ class Job:
         from .queue import Queue
         from .registry import CanceledJobRegistry
 
-        pipe = pipeline or self.connection.pipeline()
+        pipe = pipeline or self.connection.pipeline(transaction=True)
 
         while True:
             try:
@@ -1828,7 +1828,7 @@ class Job:
             if not dependencies_ids:
                 return True
 
-        with connection.pipeline() as pipeline:
+        with connection.pipeline(transaction=True) as pipeline:
             for key in dependencies_ids:
                 pipeline.hget(self.key_for(key), 'status')
 
